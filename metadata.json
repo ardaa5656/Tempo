@@ -1,0 +1,6 @@
+{
+  "name": "Tempo",
+  "description": "Premium Offline Music Player with custom equalizer presets, automated file scanner, and gorgeous dark neumorphic controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

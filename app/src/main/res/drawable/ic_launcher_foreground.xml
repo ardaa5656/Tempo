@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    
+    <!-- Neon glowing halo effect in the background of the headphones -->
+    <path
+        android:pathData="M 54,26 C 38,26 26,38 26,54"
+        android:strokeWidth="10"
+        android:strokeLineCap="round"
+        android:strokeColor="#1000FFCC"/>
+
+    <!-- Dual tone Headphones Arch -->
+    <path
+        android:pathData="M 30,54 C 30,34 40,24 54,24"
+        android:strokeWidth="5"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="30.0"
+                android:startY="24.0"
+                android:endX="54.0"
+                android:endY="24.0"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#00FFCC" />
+                <item android:offset="1.0" android:color="#FF255E" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M 54,24 C 68,24 78,34 78,54"
+        android:strokeWidth="5"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="54.0"
+                android:startY="24.0"
+                android:endX="78.0"
+                android:endY="24.0"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF255E" />
+                <item android:offset="1.0" android:color="#00FFCC" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Left Ear Cup -->
+    <path
+        android:pathData="M 24,46 C 27,46 29,48 29,51 L 29,61 C 29,64 27,66 24,66 L 22,66 C 19,66 17,64 17,61 L 17,51 C 17,48 19,46 22,46 Z"
+        android:fillColor="#00FFCC"/>
+
+    <!-- Right Ear Cup -->
+    <path
+        android:pathData="M 84,46 C 87,46 89,48 89,51 L 89,61 C 89,64 87,66 84,66 L 82,66 C 79,66 77,64 77,61 L 77,51 C 77,48 79,46 82,46 Z"
+        android:fillColor="#FF255E"/>
+
+    <!-- Center Equalizer / Audio Waves -->
+    <path
+        android:pathData="M 38,50 L 38,58"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeColor="#00FFCC" />
+    <path
+        android:pathData="M 44,43 L 44,65"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="44.0"
+                android:startY="43.0"
+                android:endX="44.0"
+                android:endY="65.0"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#00FFCC" />
+                <item android:offset="1.0" android:color="#FF255E" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M 54,34 L 54,74"
+        android:strokeWidth="4"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="54.0"
+                android:startY="34.0"
+                android:endX="54.0"
+                android:endY="74.0"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#00FFCC" />
+                <item android:offset="0.5" android:color="#FF255E" />
+                <item android:offset="1.0" android:color="#00FFCC" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M 64,43 L 64,65"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="64.0"
+                android:startY="43.0"
+                android:endX="64.0"
+                android:endY="65.0"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#FF255E" />
+                <item android:offset="1.0" android:color="#00FFCC" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M 70,50 L 70,58"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:strokeColor="#FF255E" />
+</vector>
