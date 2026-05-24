@@ -105,6 +105,9 @@ fun MainScreen(viewModel: MainViewModel) {
     val selectedPresetName by viewModel.selectedPresetName.collectAsState()
     val sleepTimerMinutesLeft by viewModel.sleepTimerMinutesLeft.collectAsState()
     val playbackSpeed by viewModel.playbackSpeed.collectAsState()
+    val bassBoostStrength by viewModel.bassBoostStrength.collectAsState()
+    val virtualizerStrength by viewModel.virtualizerStrength.collectAsState()
+    val fadeEnabled by viewModel.fadeEnabled.collectAsState()
 
     // Permissions Request
     val permissionsToRequest = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -261,11 +264,17 @@ fun MainScreen(viewModel: MainViewModel) {
                         selectedPresetName = selectedPresetName,
                         presets = viewModel.presetList,
                         sleepTimerMinutesLeft = sleepTimerMinutesLeft,
+                        bassBoostStrength = bassBoostStrength,
+                        virtualizerStrength = virtualizerStrength,
+                        fadeEnabled = fadeEnabled,
                         onEqToggle = { viewModel.setEqEnabled(it) },
                         onBandLevelChange = { band, valDb -> viewModel.updateBandGain(band, valDb) },
                         onApplyPreset = { viewModel.applyPreset(it) },
                         onSetSleepTimer = { viewModel.setSleepTimer(it) },
-                        onCancelSleepTimer = { viewModel.cancelSleepTimer() }
+                        onCancelSleepTimer = { viewModel.cancelSleepTimer() },
+                        onBassBoostChange = { viewModel.setBassBoostStrength(it) },
+                        onVirtualizerChange = { viewModel.setVirtualizerStrength(it) },
+                        onFadeEnabledToggle = { viewModel.setFadeEnabled(it) }
                     )
                 }
             }
@@ -619,7 +628,8 @@ fun LibraryScreen(
                     }
                 }
             }
-            AdBanner(adId = "LibraryBottomAd")
+            // Ad banner removed for premium build
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 }
@@ -1269,13 +1279,73 @@ fun FullPlayerScreen(
                 .fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
-            // Neon glowing halo background effect
-            Canvas(modifier = Modifier.size(310.dp)) {
-                drawCircle(
-                    color = primaryColor.copy(alpha = 0.05f),
-                    radius = size.width / 2,
-                    style = Stroke(width = 40f)
+            // Dynamic premium neon glowing halo visualizer (pulsing circles & spectrogram bars)
+            val bassPulse by infiniteTransition.animateFloat(
+                initialValue = 0.95f,
+                targetValue = 1.35f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(700, easing = FastOutSlowInEasing),
+                    repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
                 )
+            )
+            val midPulse by infiniteTransition.animateFloat(
+                initialValue = 0.98f,
+                targetValue = 1.25f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(1100, easing = LinearEasing),
+                    repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+                )
+            )
+            val rotationSlow by infiniteTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(22000, easing = LinearEasing),
+                    repeatMode = androidx.compose.animation.core.RepeatMode.Restart
+                )
+            )
+
+            Canvas(modifier = Modifier.size(320.dp).rotate(rotationSlow)) {
+                val centerPt = center
+                val baseRadius = size.width / 2.3f
+                
+                if (isPlaying) {
+                    drawCircle(
+                        color = primaryColor.copy(alpha = 0.04f * bassPulse),
+                        radius = baseRadius * bassPulse,
+                        style = Stroke(width = 30f)
+                    )
+                    val barCount = 48
+                    val rawFrequencies = listOf(1.1f, 1.25f, 1.05f, 1.3f, 1.15f, 1.2f, 1.35f, 1.1f)
+                    for (i in 0 until barCount) {
+                        val angle = (i * (360f / barCount)) * (Math.PI / 180f)
+                        val freqIndex = i % rawFrequencies.size
+                        val targetFreq = rawFrequencies[freqIndex]
+                        
+                        val factor = if (isPlaying) (1f + (targetFreq - 1f) * (midPulse - 0.98f) * 4f) else 1f
+                        val startRad = baseRadius - 10f
+                        val endRad = baseRadius + (12f * factor)
+                        
+                        val startX = (centerPt.x + Math.cos(angle) * startRad).toFloat()
+                        val startY = (centerPt.y + Math.sin(angle) * startRad).toFloat()
+                        val endX = (centerPt.x + Math.cos(angle) * endRad).toFloat()
+                        val endY = (centerPt.y + Math.sin(angle) * endRad).toFloat()
+                        
+                        drawLine(
+                            color = primaryColor.copy(alpha = 0.4f * factor.coerceAtMost(1.5f)),
+                            start = androidx.compose.ui.geometry.Offset(startX, startY),
+                            end = androidx.compose.ui.geometry.Offset(endX, endY),
+                            strokeWidth = 3f,
+                            pathEffect = androidx.compose.ui.graphics.PathEffect.cornerPathEffect(4f)
+                        )
+                    }
+                } else {
+                    drawCircle(
+                        color = primaryColor.copy(alpha = 0.15f),
+                        radius = baseRadius,
+                        style = Stroke(width = 2f)
+                    )
+                }
             }
 
             Box(
@@ -1568,11 +1638,17 @@ fun EqualizerAndSettingsScreen(
     selectedPresetName: String,
     presets: List<EqualizerPreset>,
     sleepTimerMinutesLeft: Int?,
+    bassBoostStrength: Float,
+    virtualizerStrength: Float,
+    fadeEnabled: Boolean,
     onEqToggle: (Boolean) -> Unit,
     onBandLevelChange: (Int, Float) -> Unit,
     onApplyPreset: (EqualizerPreset) -> Unit,
     onSetSleepTimer: (Int) -> Unit,
-    onCancelSleepTimer: () -> Unit
+    onCancelSleepTimer: () -> Unit,
+    onBassBoostChange: (Float) -> Unit,
+    onVirtualizerChange: (Float) -> Unit,
+    onFadeEnabledToggle: (Boolean) -> Unit
 ) {
     var timerSliderMins by remember { mutableFloatStateOf(0f) }
 
@@ -1580,10 +1656,9 @@ fun EqualizerAndSettingsScreen(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp)
     ) {
-        // Place Ad 2 here at the top of Equalizer & Settings Screen
+        // Premium EQ panel header
         item {
-            AdBanner(adId = "EqualizerTopAd")
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(8.dp))
         }
 
         item {
@@ -1706,6 +1781,100 @@ fun EqualizerAndSettingsScreen(
             item { Spacer(modifier = Modifier.height(24.dp)) }
         }
 
+        // Premium Studio Pro DSP effects (Bass Boost, Virtualizer, Smart DJ Crossfade controllers)
+        item {
+            Text("PREMIUM STUDIO PRO SES KONTROLLERİ (DSP)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.sp)
+            Spacer(modifier = Modifier.height(10.dp))
+            
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+                    .padding(16.dp)
+            ) {
+                // Feature 1: Bass Boost Controller
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Mega Bass Booster", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                        Text("Düşük frekans bas seslerini analog amplifikatör gibi güçlendirir", fontSize = 11.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
+                    }
+                    Text(
+                        text = "${bassBoostStrength.toInt()}%",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Black,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Slider(
+                    value = bassBoostStrength,
+                    onValueChange = onBassBoostChange,
+                    valueRange = 0f..100f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = MaterialTheme.colorScheme.primary,
+                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.1f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Feature 2: Spatial Virtualizer Controller
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("3D Spasyal Sanallaştırıcı", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                        Text("Geniş sahne oda efektiyle ses dünyasını sanallaştırır", fontSize = 11.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
+                    }
+                    Text(
+                        text = "${virtualizerStrength.toInt()}%",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Black,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Slider(
+                    value = virtualizerStrength,
+                    onValueChange = onVirtualizerChange,
+                    valueRange = 0f..100f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = MaterialTheme.colorScheme.primary,
+                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.1f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Feature 3: Smart DJ Crossfade Toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Smart DJ Crossfade", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                        Text("Parçalar arası yumuşak ses geçiş efekti sağlar", fontSize = 11.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f))
+                    }
+                    Switch(
+                        checked = fadeEnabled,
+                        onCheckedChange = onFadeEnabledToggle,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.colorScheme.primary,
+                            checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+                        )
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+
         // Sleep Timer Block
         item {
             Text("UYKU ZAMANLAYICISI", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f), letterSpacing = 1.sp)
@@ -1789,80 +1958,6 @@ fun EqualizerAndSettingsScreen(
                 }
             }
             Spacer(modifier = Modifier.height(30.dp))
-        }
-    }
-}
-
-// --- ADVERTISEMENT BANNER COMPONENT ---
-@Composable
-fun AdBanner(adId: String) {
-    var isAdVisible by remember { mutableStateOf(true) }
-
-    if (isAdVisible) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp, horizontal = 12.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = Color(0x1A000000)
-            ),
-            border = BorderStroke(1.dp, Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), Color(0xFFEA580C).copy(alpha = 0.5f)))),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Small "AD" / "SPONSOR" Badge
-                    Box(
-                        modifier = Modifier
-                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "REKLAM",
-                            color = Color.Black,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Black
-                        )
-                    }
-                    
-                    Spacer(modifier = Modifier.width(10.dp))
-                    
-                    Column {
-                        Text(
-                            text = "Tempo Premium Deneyimi %50 İndirimde!",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = "Çevrimdışı sınırsız ses efekti için yükseltin.",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
-                        )
-                    }
-                }
-
-                IconButton(
-                    onClick = { isAdVisible = false },
-                    modifier = Modifier.size(24.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Close,
-                        contentDescription = "Reklamı Kapat",
-                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
         }
     }
 }

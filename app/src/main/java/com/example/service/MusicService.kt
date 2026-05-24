@@ -10,6 +10,8 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.audiofx.Equalizer
+import android.media.audiofx.BassBoost
+import android.media.audiofx.Virtualizer
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -67,6 +69,15 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
         private val _playbackSpeed = MutableStateFlow(1.0f)
         val playbackSpeed = _playbackSpeed.asStateFlow()
 
+        private val _bassBoostStrength = MutableStateFlow(0f)
+        val bassBoostStrength = _bassBoostStrength.asStateFlow()
+
+        private val _virtualizerStrength = MutableStateFlow(0f)
+        val virtualizerStrength = _virtualizerStrength.asStateFlow()
+
+        private val _fadeEnabled = MutableStateFlow(true)
+        val fadeEnabled = _fadeEnabled.asStateFlow()
+
         @Volatile
         private var instance: MusicService? = null
 
@@ -93,6 +104,8 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
     private var focusRequest: AudioFocusRequest? = null
     private var mediaSession: MediaSessionCompat? = null
     private var androidEqualizer: Equalizer? = null
+    private var androidBassBoost: BassBoost? = null
+    private var androidVirtualizer: Virtualizer? = null
 
     private var originalList: List<Song> = emptyList()
     private var currentIndex = -1
@@ -178,6 +191,8 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
     private fun tryInitEqualizer() {
         try {
             androidEqualizer?.release()
+            androidBassBoost?.release()
+            androidVirtualizer?.release()
             val mediaSessionId = mediaPlayer?.audioSessionId ?: 0
             if (mediaSessionId != 0) {
                 androidEqualizer = Equalizer(0, mediaSessionId).apply {
@@ -192,6 +207,14 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
                         val targetLevel = (gains[i] * 100).toInt().coerceIn(minLevel.toInt(), maxLevel.toInt())
                         setBandLevel(i.toShort(), targetLevel.toShort())
                     }
+                }
+                androidBassBoost = BassBoost(0, mediaSessionId).apply {
+                    enabled = _bassBoostStrength.value > 0
+                    setStrength((_bassBoostStrength.value * 10).toInt().toShort())
+                }
+                androidVirtualizer = Virtualizer(0, mediaSessionId).apply {
+                    enabled = _virtualizerStrength.value > 0
+                    setStrength((_virtualizerStrength.value * 10).toInt().toShort())
                 }
             }
         } catch (e: Exception) {
@@ -305,6 +328,33 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
         }
     }
 
+    private fun fadeVolumeAndAction(onFaded: () -> Unit) {
+        if (!_fadeEnabled.value) {
+            onFaded()
+            return
+        }
+        serviceScope.launch {
+            try {
+                val player = mediaPlayer
+                if (player != null && player.isPlaying) {
+                    val steps = 8
+                    val stepDelay = 35L
+                    for (i in steps downTo 0) {
+                        val vol = i.toFloat() / steps
+                        player.setVolume(vol, vol)
+                        delay(stepDelay)
+                    }
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+            onFaded()
+            try {
+                mediaPlayer?.setVolume(1f, 1f)
+            } catch (e: Exception) {}
+        }
+    }
+
     fun togglePlayPause() {
         val isPl = _isPlaying.value
         if (isPl) {
@@ -316,56 +366,82 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
 
     private fun resume() {
         if (requestAudioFocus()) {
-            mediaPlayer?.start()
-            _isPlaying.value = true
-            restartProgressTracker()
-            updateNotification()
+            mediaPlayer?.let { player ->
+                if (_fadeEnabled.value) {
+                    player.setVolume(0f, 0f)
+                    player.start()
+                    _isPlaying.value = true
+                    restartProgressTracker()
+                    updateNotification()
+                    serviceScope.launch {
+                        try {
+                            val steps = 8
+                            val stepDelay = 35L
+                            for (i in 0..steps) {
+                                val vol = i.toFloat() / steps
+                                player.setVolume(vol, vol)
+                                delay(stepDelay)
+                            }
+                        } catch (e: Exception) {}
+                    }
+                } else {
+                    player.start()
+                    _isPlaying.value = true
+                    restartProgressTracker()
+                    updateNotification()
+                }
+            }
         }
     }
 
     private fun pause() {
-        mediaPlayer?.pause()
-        _isPlaying.value = false
-        stopProgressTracker()
-        updateNotification()
+        fadeVolumeAndAction {
+            mediaPlayer?.pause()
+            _isPlaying.value = false
+            stopProgressTracker()
+            updateNotification()
+        }
     }
 
     fun playNext() {
-        val tracks = _playlist.value
-        if (tracks.isEmpty()) return
+        fadeVolumeAndAction {
+            val tracks = _playlist.value
+            if (tracks.isEmpty()) return@fadeVolumeAndAction
 
-        when (_repeatMode.value) {
-            PlayerRepeatMode.ONE -> {
-                playSongAtIndex(currentIndex)
-            }
-            else -> {
-                val nextIndex = currentIndex + 1
-                if (nextIndex in tracks.indices) {
-                    playSongAtIndex(nextIndex)
-                } else if (_repeatMode.value == PlayerRepeatMode.ALL) {
-                    playSongAtIndex(0)
-                } else {
-                    pause()
+            when (_repeatMode.value) {
+                PlayerRepeatMode.ONE -> {
+                    playSongAtIndex(currentIndex)
+                }
+                else -> {
+                    val nextIndex = currentIndex + 1
+                    if (nextIndex in tracks.indices) {
+                        playSongAtIndex(nextIndex)
+                    } else if (_repeatMode.value == PlayerRepeatMode.ALL) {
+                        playSongAtIndex(0)
+                    } else {
+                        pause()
+                    }
                 }
             }
         }
     }
 
     fun playPrevious() {
-        val tracks = _playlist.value
-        if (tracks.isEmpty()) return
+        fadeVolumeAndAction {
+            val tracks = _playlist.value
+            if (tracks.isEmpty()) return@fadeVolumeAndAction
 
-        if ((mediaPlayer?.currentPosition ?: 0) > 3000) {
-            // Restart current song if played > 3 seconds
-            seekTo(0)
-        } else {
-            val prevIndex = currentIndex - 1
-            if (prevIndex in tracks.indices) {
-                playSongAtIndex(prevIndex)
-            } else if (_repeatMode.value == PlayerRepeatMode.ALL) {
-                playSongAtIndex(tracks.size - 1)
-            } else {
+            if ((mediaPlayer?.currentPosition ?: 0) > 3000) {
                 seekTo(0)
+            } else {
+                val prevIndex = currentIndex - 1
+                if (prevIndex in tracks.indices) {
+                    playSongAtIndex(prevIndex)
+                } else if (_repeatMode.value == PlayerRepeatMode.ALL) {
+                    playSongAtIndex(tracks.size - 1)
+                } else {
+                    seekTo(0)
+                }
             }
         }
     }
@@ -441,6 +517,34 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
                 e.printStackTrace()
             }
         }
+    }
+
+    fun setBassBoostStrength(strength: Float) {
+        _bassBoostStrength.value = strength
+        try {
+            androidBassBoost?.let { bb ->
+                bb.enabled = strength > 0
+                bb.setStrength((strength * 10).toInt().toShort())
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    fun setVirtualizerStrength(strength: Float) {
+        _virtualizerStrength.value = strength
+        try {
+            androidVirtualizer?.let { virt ->
+                virt.enabled = strength > 0
+                virt.setStrength((strength * 10).toInt().toShort())
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    fun setFadeEnabled(enabled: Boolean) {
+        _fadeEnabled.value = enabled
     }
 
     private fun handleSongCompletion() {

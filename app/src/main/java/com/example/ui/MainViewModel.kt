@@ -40,6 +40,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val eqEnabled = MusicService.eqEnabled
     val eqGains = MusicService.eqGains
     val playbackSpeed = MusicService.playbackSpeed
+    val bassBoostStrength = MusicService.bassBoostStrength
+    val virtualizerStrength = MusicService.virtualizerStrength
+    val fadeEnabled = MusicService.fadeEnabled
 
     // Sleep Timer states
     private val _sleepTimerMinutesLeft = MutableStateFlow<Int?>(null)
@@ -249,6 +252,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setPlaybackSpeed(speed: Float) {
         getMusicServiceInstance()?.setPlaybackSpeed(speed)
+    }
+
+    fun setBassBoostStrength(strength: Float) {
+        getMusicServiceInstance()?.setBassBoostStrength(strength)
+    }
+
+    fun setVirtualizerStrength(strength: Float) {
+        getMusicServiceInstance()?.setVirtualizerStrength(strength)
+    }
+
+    fun setFadeEnabled(enabled: Boolean) {
+        getMusicServiceInstance()?.setFadeEnabled(enabled)
     }
 
     fun updateSongLyrics(songId: Long, lyrics: String) {
